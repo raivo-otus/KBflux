@@ -61,8 +61,6 @@ class BackupRepositoryTest {
 
     @Before
     fun setUp() {
-        every { database.inProgressDao() } returns inProgressDao
-
         // Mock withTransaction to just execute the block
         mockkStatic("androidx.room.RoomDatabaseKt")
         val transactionBlock = slot<suspend () -> Any>()
@@ -70,7 +68,14 @@ class BackupRepositoryTest {
             transactionBlock.captured.invoke()
         }
 
-        repository = BackupRepository(database, sessionDao, settingsDao, exerciseDao, programDao)
+        repository = BackupRepository(
+            database,
+            sessionDao,
+            settingsDao,
+            inProgressDao,
+            exerciseDao,
+            programDao,
+        )
     }
 
     @Test
@@ -133,9 +138,9 @@ class BackupRepositoryTest {
             coVerify { inProgressDao.clear() }
             coVerify { exerciseDao.insertAll(match { it.single().slug == "bench" }) }
             coVerify { sessionDao.insertSessions(match { it.single().dayKey == "A" }) }
-            coVerify { programDao.insertDay(match { it.dayKey == "A" }) }
-            coVerify { programDao.insertGroup(match { it.name == "Main" }) }
-            coVerify { programDao.insertItem(match { it.currentWeightKg == 60.0 }) }
+            coVerify { programDao.insertDays(match { it.single().dayKey == "A" }) }
+            coVerify { programDao.insertGroups(match { it.single().name == "Main" }) }
+            coVerify { programDao.insertItems(match { it.single().currentWeightKg == 60.0 }) }
         }
     }
 
@@ -155,7 +160,7 @@ class BackupRepositoryTest {
             repository.restoreBackupData(legacy)
 
             coVerify { sessionDao.insertSessions(match { it.size == 1 }) }
-            coVerify(exactly = 0) { programDao.insertDay(any()) }
+            coVerify(exactly = 0) { programDao.insertDays(any()) }
         }
     }
 

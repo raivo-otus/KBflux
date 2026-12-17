@@ -17,20 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -39,14 +34,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -55,6 +49,7 @@ import com.kbminisplit.domain.model.Feedback
 import com.kbminisplit.ui.components.FeedbackDot
 import com.kbminisplit.ui.components.RestTimerBar
 import com.kbminisplit.ui.components.SetButton
+import com.kbminisplit.ui.components.WeightPromptDialog
 import com.kbminisplit.ui.util.formatKg
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -79,28 +74,16 @@ fun TrackerScreen(viewModel: TrackerViewModel = hiltViewModel()) {
         }
     }
 
-    Scaffold(
-        bottomBar = {
-            // The rest guide lives in the bottomBar slot so the Scaffold folds its
-            // height into the content padding — it can never cover the last row of
-            // set circles. Hidden once the feedback sheet takes over.
-            var lastStartedAt by remember { mutableStateOf<Long?>(null) }
-            restStartedAt?.let { lastStartedAt = it }
-            AnimatedVisibility(
-                visible = restStartedAt != null && ready != null && !ready.feedbackReady,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                // Render from the cached anchor so the exit animation shrinks the
-                // bar instead of collapsing on empty content when the value nulls.
-                lastStartedAt?.let { RestTimerBar(startedAtMillis = it) }
-            }
-        },
-    ) { padding ->
+    // Column pins the rest guide below the scrollable workout content without
+    // nesting a second Scaffold inside MainShell.
+    var lastStartedAt by remember { mutableStateOf<Long?>(null) }
+    restStartedAt?.let { lastStartedAt = it }
+
+    Column(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
+                .weight(1f)
+                .fillMaxWidth(),
         ) {
             when (val s = state) {
                 is TrackerUiState.Loading -> CenteredMessage("Loading…")
@@ -122,20 +105,30 @@ fun TrackerScreen(viewModel: TrackerViewModel = hiltViewModel()) {
                 ) { editingWeight = it }
             }
         }
+        AnimatedVisibility(
+            visible = restStartedAt != null && ready != null && !ready.feedbackReady,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            // Render from the cached anchor so the exit animation shrinks the
+            // bar instead of collapsing on empty content when the value nulls.
+            lastStartedAt?.let { RestTimerBar(startedAtMillis = it) }
+        }
     }
 
     editingWeight?.let { target ->
-        WeightEditDialog(
+        WeightPromptDialog(
             title = when (target) {
                 is WeightEditTarget.Circuit -> "Edit ${target.name} weight"
                 is WeightEditTarget.Movement -> "Edit ${target.name} weight"
                 is WeightEditTarget.Bodyweight -> "Weekly bodyweight"
             },
-            fieldLabel = when (target) {
+            label = when (target) {
                 is WeightEditTarget.Bodyweight -> "Bodyweight (kg)"
                 else -> "Weight (kg)"
             },
             initialValue = target.weightKg,
+            confirmLabel = "Confirm",
             onConfirm = { newWeight ->
                 when (target) {
                     is WeightEditTarget.Circuit ->
@@ -696,13 +689,16 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * Custom modifier to detect triple taps.
+ * Detects triple taps while always invoking the latest [onClick] callback
+ * (avoiding stale weight captures after a mid-session edit).
  */
-private fun Modifier.tripleClickable(onClick: () -> Unit): Modifier = composed {
+@Composable
+private fun Modifier.tripleClickable(onClick: () -> Unit): Modifier {
+    val currentOnClick by rememberUpdatedState(onClick)
     var lastClickTime by remember { mutableLongStateOf(0L) }
     var clickCount by remember { mutableIntStateOf(0) }
 
-    Modifier.pointerInput(Unit) {
+    return pointerInput(Unit) {
         detectTapGestures {
             val now = System.currentTimeMillis()
             if (now - lastClickTime < 400) {
@@ -712,53 +708,11 @@ private fun Modifier.tripleClickable(onClick: () -> Unit): Modifier = composed {
             }
             lastClickTime = now
             if (clickCount >= 3) {
-                onClick()
+                currentOnClick()
                 clickCount = 0
             }
         }
     }
-}
-
-@Composable
-private fun WeightEditDialog(
-    title: String,
-    initialValue: Double,
-    onConfirm: (Double) -> Unit,
-    onDismiss: () -> Unit,
-    fieldLabel: String = "Weight (kg)",
-) {
-    var text by remember { mutableStateOf(formatKg(initialValue)) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                label = { Text(fieldLabel) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val weight = text.replace(',', '.').toDoubleOrNull()
-                    if (weight != null && weight >= 0.0) {
-                        onConfirm(weight)
-                    }
-                },
-            ) {
-                Text("Confirm")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        },
-    )
 }
 
 private val HEADER_DATE_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EEE d MMM")

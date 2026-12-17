@@ -38,6 +38,9 @@ suspend fun seedExerciseRegistry(database: AppDatabase) {
  * half-apply or overwrite a program the user has edited.
  */
 suspend fun seedDefaultProgram(database: AppDatabase, nowMillis: Long) {
+    // Fast path: avoid acquiring a write transaction on every normal cold start.
+    if (database.programDao().dayCount() > 0) return
+
     database.withTransaction {
         val programDao = database.programDao()
         if (programDao.dayCount() > 0) return@withTransaction
@@ -126,11 +129,9 @@ class DatabaseSeedCallback(
     private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : RoomDatabase.Callback() {
 
-    override fun onCreate(db: SupportSQLiteDatabase) {
-        super.onCreate(db)
-        seed()
-    }
-
+    // Room invokes onOpen after onCreate on a fresh install too, so seeding only
+    // in onOpen covers fresh installs, migrations, and normal opens without launching
+    // two concurrent seed coroutines on first launch.
     override fun onOpen(db: SupportSQLiteDatabase) {
         super.onOpen(db)
         seed()

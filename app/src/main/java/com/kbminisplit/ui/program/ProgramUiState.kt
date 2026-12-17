@@ -5,6 +5,7 @@ import com.kbminisplit.domain.model.Program
 import com.kbminisplit.domain.model.ProgramItem
 import com.kbminisplit.ui.components.toCountOrNull
 import com.kbminisplit.ui.components.toWeightOrNull
+import com.kbminisplit.ui.util.formatKg
 
 /** Increments offered in the item editor; any other value can still be typed. */
 val WEIGHT_STEP_OPTIONS = listOf(1.0, 2.0, 2.5, 5.0, 10.0)
@@ -67,8 +68,8 @@ data class ItemDraft(
             sets = item.sets.toString(),
             minReps = item.minReps.toString(),
             maxReps = item.maxReps.toString(),
-            weight = formatNumber(item.currentWeightKg),
-            weightStep = formatNumber(item.weightStepKg),
+            weight = formatKg(item.currentWeightKg),
+            weightStep = formatKg(item.weightStepKg),
             leadInSets = item.leadInSets,
             isAssisted = item.isAssisted,
             isPerSide = item.isPerSide,
@@ -97,6 +98,3 @@ data class GroupDraft(
     val roundsValue: Int? get() = if (isCircuit) rounds.toCountOrNull(ROUNDS_RANGE) else 0
     val isValid: Boolean get() = name.isNotBlank() && roundsValue != null
 }
-
-internal fun formatNumber(value: Double): String =
-    if (value % 1.0 == 0.0) value.toInt().toString() else value.toString()

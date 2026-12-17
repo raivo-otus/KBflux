@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,12 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
@@ -43,16 +42,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kbminisplit.R
 import com.kbminisplit.domain.model.GroupKind
 import com.kbminisplit.domain.model.ProgramDay
 import com.kbminisplit.domain.model.ProgramGroup
 import com.kbminisplit.domain.model.ProgramItem
 import com.kbminisplit.ui.components.NumberField
-import com.kbminisplit.ui.components.toWeightOrNull
+import com.kbminisplit.ui.components.WeightPromptDialog
 import com.kbminisplit.ui.util.formatKg
 
 /**
@@ -70,7 +71,7 @@ fun ProgramScreen(viewModel: ProgramViewModel = hiltViewModel()) {
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("program_screen"),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+            contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp,
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -85,11 +86,11 @@ fun ProgramScreen(viewModel: ProgramViewModel = hiltViewModel()) {
                 }
             }
 
-            items(state.program.days, key = { it.id }) { day ->
+            itemsIndexed(state.program.days, key = { _, day -> day.id }) { index, day ->
                 DayCard(
                     day = day,
-                    isFirst = day == state.program.days.first(),
-                    isLast = day == state.program.days.last(),
+                    isFirst = index == 0,
+                    isLast = index == state.program.days.lastIndex,
                     isExpanded = day.id in state.expandedDayIds,
                     viewModel = viewModel,
                 )
@@ -172,7 +173,9 @@ private fun DayCard(
                     onMove = { viewModel.onMoveDay(day.id, it) },
                 )
                 Icon(
-                    imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    painter = painterResource(
+                        if (isExpanded) R.drawable.ic_expand_less else R.drawable.ic_expand_more,
+                    ),
                     contentDescription = if (isExpanded) "Collapse ${day.name}" else "Expand ${day.name}",
                     modifier = Modifier.padding(horizontal = 8.dp),
                 )
@@ -180,10 +183,11 @@ private fun DayCard(
 
             if (isExpanded) {
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                day.groups.forEach { group ->
+                day.groups.forEachIndexed { groupIndex, group ->
                     GroupSection(
-                        day = day,
                         group = group,
+                        isFirst = groupIndex == 0,
+                        isLast = groupIndex == day.groups.lastIndex,
                         viewModel = viewModel,
                     )
                 }
@@ -249,8 +253,9 @@ private fun DayCard(
 
 @Composable
 private fun GroupSection(
-    day: ProgramDay,
     group: ProgramGroup,
+    isFirst: Boolean,
+    isLast: Boolean,
     viewModel: ProgramViewModel,
 ) {
     var editingWeight by remember { mutableStateOf(false) }
@@ -274,8 +279,8 @@ private fun GroupSection(
                 )
             }
             MoveButtons(
-                canMoveUp = group != day.groups.first(),
-                canMoveDown = group != day.groups.last(),
+                canMoveUp = !isFirst,
+                canMoveDown = !isLast,
                 onMove = { viewModel.onMoveGroup(group.id, it) },
             )
             IconButton(onClick = { viewModel.onDeleteGroup(group.id) }) {
@@ -298,12 +303,12 @@ private fun GroupSection(
             )
         }
 
-        group.items.forEach { item ->
+        group.items.forEachIndexed { itemIndex, item ->
             ItemRow(
                 item = item,
                 isCircuit = group.isCircuit,
-                canMoveUp = item != group.items.first(),
-                canMoveDown = item != group.items.last(),
+                canMoveUp = itemIndex > 0,
+                canMoveDown = itemIndex < group.items.lastIndex,
                 onClick = { viewModel.onEditItem(item, group) },
                 onMove = { viewModel.onMoveItem(item.id, it) },
             )
@@ -313,10 +318,10 @@ private fun GroupSection(
     }
 
     if (editingWeight) {
-        NumberPromptDialog(
+        WeightPromptDialog(
             title = "${group.name} weight",
             label = "Weight (kg)",
-            initial = formatNumber(group.weightKg ?: 0.0),
+            initialValue = group.weightKg ?: 0.0,
             onConfirm = { value ->
                 viewModel.onCircuitWeightChange(group.id, value)
                 editingWeight = false
@@ -445,8 +450,8 @@ private fun ItemEditorSheet(
                         WEIGHT_STEP_OPTIONS.forEach { step ->
                             FilterChip(
                                 selected = draft.weightStepValue == step,
-                                onClick = { onChange(draft.copy(weightStep = formatNumber(step))) },
-                                label = { Text("${formatNumber(step)} kg") },
+                                onClick = { onChange(draft.copy(weightStep = formatKg(step))) },
+                                label = { Text("${formatKg(step)} kg") },
                             )
                         }
                     }
@@ -620,40 +625,6 @@ private fun TextPromptDialog(
             TextButton(
                 onClick = { if (text.isNotBlank()) onConfirm(text) },
                 enabled = text.isNotBlank(),
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-@Composable
-private fun NumberPromptDialog(
-    title: String,
-    label: String,
-    initial: String,
-    onConfirm: (Double) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var text by remember { mutableStateOf(initial) }
-    val value = text.toWeightOrNull()
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            NumberField(
-                value = text,
-                onValueChange = { text = it },
-                label = label,
-                decimal = true,
-                isError = value == null,
-            )
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { value?.let(onConfirm) },
-                enabled = value != null,
             ) {
                 Text("Save")
             }

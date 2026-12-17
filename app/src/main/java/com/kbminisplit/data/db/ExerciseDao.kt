@@ -29,7 +29,4 @@ interface ExerciseDao {
 
     @Query("UPDATE exercise SET displayName = :displayName WHERE slug = :slug")
     suspend fun rename(slug: String, displayName: String)
-
-    @Query("DELETE FROM exercise")
-    suspend fun clear()
 }

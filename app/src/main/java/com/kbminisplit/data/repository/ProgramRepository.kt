@@ -9,7 +9,6 @@ import com.kbminisplit.data.entity.ProgramItemEntity
 import com.kbminisplit.data.mapper.buildProgram
 import com.kbminisplit.domain.model.GroupKind
 import com.kbminisplit.domain.model.Program
-import com.kbminisplit.domain.model.ProgramItem
 import com.kbminisplit.domain.progression.deloadedWeightKg
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -68,13 +67,12 @@ class ProgramRepository @Inject constructor(
     }
 
     suspend fun renameDay(dayId: Long, name: String) {
-        val day = programDao.getDays().firstOrNull { it.id == dayId } ?: return
+        val day = programDao.getDay(dayId) ?: return
         programDao.updateDay(day.copy(name = name))
     }
 
     suspend fun deleteDay(dayId: Long) {
-        programDao.deleteDay(dayId)
-        programDao.applyDayOrder(programDao.getDays().map { it.id })
+        programDao.deleteDayAndReorder(dayId)
     }
 
     /** Moves a day one place earlier (-1) or later (+1) in the turnover order. */
@@ -86,7 +84,7 @@ class ProgramRepository @Inject constructor(
     // ── Groups ──────────────────────────────────────────────────────────────
 
     suspend fun addGroup(dayId: Long, name: String, kind: GroupKind): Long {
-        val siblings = programDao.getGroups().filter { it.dayId == dayId }
+        val siblings = programDao.getGroupsForDay(dayId)
         // A circuit tracks rounds under a sentinel exercise, which needs a registry
         // row up front so the in-progress and set-entry foreign keys resolve.
         val circuitSlug = if (kind == GroupKind.CIRCUIT) {
@@ -131,16 +129,12 @@ class ProgramRepository @Inject constructor(
     }
 
     suspend fun deleteGroup(groupId: Long) {
-        val group = programDao.getGroup(groupId) ?: return
-        programDao.deleteGroup(groupId)
-        programDao.applyGroupOrder(
-            programDao.getGroups().filter { it.dayId == group.dayId }.map { it.id },
-        )
+        programDao.deleteGroupAndReorder(groupId)
     }
 
     suspend fun moveGroup(groupId: Long, delta: Int) {
         val group = programDao.getGroup(groupId) ?: return
-        val ordered = programDao.getGroups().filter { it.dayId == group.dayId }.map { it.id }
+        val ordered = programDao.getGroupsForDay(group.dayId).map { it.id }
         programDao.applyGroupOrder(ordered.movedBy(groupId, delta) ?: return)
     }
 
@@ -167,7 +161,7 @@ class ProgramRepository @Inject constructor(
         isPerSide: Boolean = false,
         currentWeightKg: Double = 0.0,
     ): Long {
-        val siblings = programDao.getItems().filter { it.groupId == groupId }
+        val siblings = programDao.getItemsForGroup(groupId)
         return programDao.insertItem(
             ProgramItemEntity(
                 groupId = groupId,
@@ -219,16 +213,12 @@ class ProgramRepository @Inject constructor(
     }
 
     suspend fun deleteItem(itemId: Long) {
-        val item = programDao.getItem(itemId) ?: return
-        programDao.deleteItem(itemId)
-        programDao.applyItemOrder(
-            programDao.getItems().filter { it.groupId == item.groupId }.map { it.id },
-        )
+        programDao.deleteItemAndReorder(itemId)
     }
 
     suspend fun moveItem(itemId: Long, delta: Int) {
         val item = programDao.getItem(itemId) ?: return
-        val ordered = programDao.getItems().filter { it.groupId == item.groupId }.map { it.id }
+        val ordered = programDao.getItemsForGroup(item.groupId).map { it.id }
         programDao.applyItemOrder(ordered.movedBy(itemId, delta) ?: return)
     }
 
@@ -242,12 +232,11 @@ class ProgramRepository @Inject constructor(
      * three-month cadence, which is already the conservative one.
      */
     suspend fun deloadAllItems() {
-        val weights = allItems().associate { it.id to deloadedWeightKg(it) }
+        val weights = programDao.getItems().associate { item ->
+            item.id to deloadedWeightKg(item.currentWeightKg, item.weightStepKg, item.isAssisted)
+        }
         programDao.applyItemWeights(weights)
     }
-
-    private suspend fun allItems(): List<ProgramItem> =
-        getProgram().days.asSequence().flatMap { it.groups }.flatMap { it.items }.toList()
 
     // ── Registry ────────────────────────────────────────────────────────────
 

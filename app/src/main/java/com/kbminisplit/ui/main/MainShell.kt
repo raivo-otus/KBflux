@@ -9,10 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,15 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation.NavController
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.kbminisplit.R
 import com.kbminisplit.ui.info.InfoScreen
 import com.kbminisplit.ui.log.LogScreen
 import com.kbminisplit.ui.log.LogViewModel
@@ -56,12 +55,16 @@ import com.kbminisplit.ui.nav.MainDestination
 import com.kbminisplit.ui.program.ProgramScreen
 import com.kbminisplit.ui.root.RootUiEvent
 import com.kbminisplit.ui.root.RootViewModel
+import com.kbminisplit.ui.theme.LocalHapticLevel
 import com.kbminisplit.ui.tracker.TrackerEvent
 import com.kbminisplit.ui.tracker.TrackerScreen
 import com.kbminisplit.ui.tracker.TrackerViewModel
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
+
+private val BACKUP_TIMESTAMP_FORMATTER: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("yyyyMMdd_HHmm")
 
 /**
  * Post-launch entry point: bottom navigation over Tracker, Log and Program.
@@ -73,12 +76,12 @@ import kotlin.math.roundToInt
 @Composable
 fun MainShell(
     startOnProgram: Boolean = false,
+    isDark: Boolean = true,
     rootViewModel: RootViewModel = hiltViewModel(),
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
-    val darkModeOverride by rootViewModel.isDarkMode.collectAsStateWithLifecycle(initialValue = null)
     val context = LocalContext.current
 
     var showResetDialog by remember { mutableStateOf(false) }
@@ -126,13 +129,7 @@ fun MainShell(
             when (event) {
                 is TrackerEvent.SessionCommitted -> {
                     logViewModel.markJustCommitted(event.date)
-                    navController.navigate(MainDestination.Log.route) {
-                        popUpTo(navController.graph.findStartDestination().id) {
-                            saveState = true
-                        }
-                        launchSingleTop = true
-                        restoreState = true
-                    }
+                    navController.navigateToTab(MainDestination.Log.route)
                 }
             }
         }
@@ -188,7 +185,7 @@ fun MainShell(
     }
 
     if (showSettingsMenu) {
-        val currentLevel by rootViewModel.hapticLevel.collectAsStateWithLifecycle(initialValue = 1)
+        val currentLevel = LocalHapticLevel.current
         AlertDialog(
             onDismissRequest = { showSettingsMenu = false },
             title = { Text("Settings") },
@@ -217,7 +214,7 @@ fun MainShell(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 16.dp))
                     TextButton(
                         onClick = {
-                            val timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmm"))
+                            val timestamp = LocalDateTime.now().format(BACKUP_TIMESTAMP_FORMATTER)
                             exportLauncher.launch("kbminisplit_backup_$timestamp.json")
                             showSettingsMenu = false
                         },
@@ -252,7 +249,7 @@ fun MainShell(
                 navigationIcon = {
                     IconButton(onClick = { showInfoPage = !showInfoPage }) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                            painter = painterResource(R.drawable.ic_help_outline),
                             contentDescription = "Toggle Info Page"
                         )
                     }
@@ -288,9 +285,8 @@ fun MainShell(
                 },
                 actions = {
                     IconButton(onClick = { rootViewModel.toggleDarkMode() }) {
-                        val isDark = darkModeOverride ?: true
-                        val icon = if (isDark) Icons.Default.DarkMode else Icons.Default.LightMode
-                        Icon(icon, contentDescription = "Toggle Dark Mode")
+                        val iconRes = if (isDark) R.drawable.ic_dark_mode else R.drawable.ic_light_mode
+                        Icon(painterResource(iconRes), contentDescription = "Toggle Dark Mode")
                     }
                 }
             )
@@ -302,15 +298,9 @@ fun MainShell(
                         selected = !showInfoPage && (currentDestination?.hierarchy?.any { it.route == destination.route } == true),
                         onClick = {
                             showInfoPage = false
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navController.navigateToTab(destination.route)
                         },
-                        icon = { Icon(destination.icon, contentDescription = null) },
+                        icon = { Icon(painterResource(destination.iconRes), contentDescription = null) },
                         label = { Text(destination.label) },
                         modifier = Modifier.testTag("tab_${destination.route}"),
                     )
@@ -339,5 +329,15 @@ fun MainShell(
                 composable(MainDestination.Program.route) { ProgramScreen() }
             }
         }
+    }
+}
+
+private fun NavController.navigateToTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) {
+            saveState = true
+        }
+        launchSingleTop = true
+        restoreState = true
     }
 }

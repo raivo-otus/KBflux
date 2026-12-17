@@ -1,10 +1,11 @@
 package com.kbminisplit.data.repository
 
 import com.kbminisplit.data.db.SessionDao
-import com.kbminisplit.data.entity.SessionEntity
 import com.kbminisplit.data.mapper.toDomain
 import com.kbminisplit.data.mapper.toEntity
+import com.kbminisplit.data.mapper.toSummary
 import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionSummary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -17,6 +18,12 @@ class SessionRepository @Inject constructor(
     private val sessionDao: SessionDao,
     private val clock: Clock,
 ) {
+
+    fun observeSummaries(): Flow<List<SessionSummary>> =
+        sessionDao.observeAll().map { list -> list.map { it.toSummary() } }
+
+    suspend fun getSummaries(): List<SessionSummary> =
+        sessionDao.getAll().map { it.toSummary() }
 
     fun observeAll(): Flow<List<Session>> =
         sessionDao.observeAllWithSets().map { list -> list.map { it.toDomain() } }

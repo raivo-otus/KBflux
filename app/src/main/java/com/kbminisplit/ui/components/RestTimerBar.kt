@@ -1,6 +1,5 @@
 package com.kbminisplit.ui.components
 
-import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -33,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kbminisplit.ui.theme.LocalHapticLevel
 import com.kbminisplit.ui.util.formatElapsed
+import com.kbminisplit.ui.util.performAppHaptic
 import kotlinx.coroutines.delay
 
 /** Soft rest-guide marks (spec §4.7): short rest for priming/easy sets… */
@@ -70,12 +70,7 @@ fun RestTimerBar(startedAtMillis: Long, modifier: Modifier = Modifier) {
             val crossedShort = prev < SHORT_REST_SECONDS && elapsed >= SHORT_REST_SECONDS
             val crossedLong = prev < LONG_REST_SECONDS && elapsed >= LONG_REST_SECONDS
             if (crossedShort || crossedLong) {
-                val constant = when (hapticLevel) {
-                    0 -> HapticFeedbackConstants.CLOCK_TICK
-                    1 -> HapticFeedbackConstants.VIRTUAL_KEY
-                    else -> HapticFeedbackConstants.LONG_PRESS
-                }
-                view.performHapticFeedback(constant)
+                view.performAppHaptic(hapticLevel)
             }
             prev = elapsed
             elapsedSeconds = elapsed
@@ -130,9 +125,8 @@ fun RestTimerBar(startedAtMillis: Long, modifier: Modifier = Modifier) {
                     // than the track so they stay legible over the fill.
                     val shortX = size.width * (SHORT_REST_SECONDS.toFloat() / LONG_REST_SECONDS)
                     val longX = size.width - stroke / 2f
-                    listOf(shortX, longX).forEach { x ->
-                        drawLine(emphasis, Offset(x, trackY - notchHalf), Offset(x, trackY + notchHalf), stroke)
-                    }
+                    drawLine(emphasis, Offset(shortX, trackY - notchHalf), Offset(shortX, trackY + notchHalf), stroke)
+                    drawLine(emphasis, Offset(longX, trackY - notchHalf), Offset(longX, trackY + notchHalf), stroke)
                 }
             }
         }

@@ -28,6 +28,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -88,8 +89,8 @@ class TrackerViewModelTest {
         nextRowId = 1L
 
         sessionRepository = mockk(relaxed = true) {
-            every { observeAll() } returns historyFlow
-            coEvery { getAll() } answers { historyFlow.value }
+            every { observeSummaries() } returns historyFlow.map { list -> list.map { it.toSummary() } }
+            coEvery { getSummaries() } answers { historyFlow.value.map { it.toSummary() } }
             coEvery { addSession(any()) } answers {
                 historyFlow.value = historyFlow.value + firstArg<Session>()
                 1L
@@ -327,6 +328,53 @@ class TrackerViewModelTest {
 
             assertThat(standardBlocks(vm).first { it.name == "Main" }.movements.map { it.name })
                 .containsExactly("Bench Press", "Assisted Dips", "Face Pull").inOrder()
+        }
+    }
+
+    @Test
+    fun `deleting a movement mid-session rebuilds without leaving orphaned rows blocking completion`() {
+        runTest(testDispatcher) {
+            val vm = newViewModel()
+            advanceUntilIdle()
+
+            // Remove Assisted Dips from Main mid-session.
+            programFlow.value = programFlow.value.mapGroups { group ->
+                if (group.id == 11L) group.copy(items = group.items.filter { it.id != 2L }) else group
+            }
+            advanceUntilIdle()
+
+            assertThat(standardBlocks(vm).first { it.name == "Main" }.movements.map { it.name })
+                .containsExactly("Bench Press")
+
+            // Completing the remaining visible sets must still reveal deferred groups and allow commit.
+            resolveAllVisible(vm)
+            advanceUntilIdle()
+            assertThat(ready(vm).groups.map { it.name })
+                .containsExactly("Kettlebell flow", "Main", "Accessories").inOrder()
+
+            resolveAllVisible(vm)
+            advanceUntilIdle()
+            assertThat(ready(vm).feedbackReady).isTrue()
+
+            vm.onFeedback(Feedback.Green)
+            advanceUntilIdle()
+            assertThat(historyFlow.value).hasSize(1)
+        }
+    }
+
+    @Test
+    fun `reducing a movement's set count mid-session rebuilds to the new set count`() {
+        runTest(testDispatcher) {
+            val vm = newViewModel()
+            advanceUntilIdle()
+            assertThat(movement(vm, "Bench Press").working).hasSize(3)
+
+            programFlow.value = programFlow.value.mapItems { i ->
+                if (i.id == 1L) i.copy(sets = 2) else i
+            }
+            advanceUntilIdle()
+
+            assertThat(movement(vm, "Bench Press").working).hasSize(2)
         }
     }
 

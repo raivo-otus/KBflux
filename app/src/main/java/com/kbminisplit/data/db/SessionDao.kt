@@ -31,15 +31,9 @@ abstract class SessionDao {
     @Query("SELECT * FROM session WHERE date = :date LIMIT 1")
     abstract suspend fun getByDateWithSets(date: String): SessionWithSets?
 
-    @Query("SELECT * FROM session WHERE date = :date LIMIT 1")
-    abstract suspend fun getByDate(date: String): SessionEntity?
-
     @Transaction
     @Query("SELECT * FROM session WHERE date BETWEEN :start AND :endInclusive ORDER BY date ASC")
     abstract fun observeBetweenWithSets(start: String, endInclusive: String): Flow<List<SessionWithSets>>
-
-    @Query("SELECT * FROM set_entry WHERE sessionId = :sessionId ORDER BY isPriming DESC, setIndex ASC")
-    abstract suspend fun getSetsForSession(sessionId: Long): List<SetEntryEntity>
 
     @Query("SELECT * FROM set_entry ORDER BY sessionId ASC, isPriming DESC, setIndex ASC")
     abstract suspend fun getAllSets(): List<SetEntryEntity>

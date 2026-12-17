@@ -1,6 +1,7 @@
 package com.kbminisplit.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.kbminisplit.domain.model.Feedback
 
 // Monochrome palette — the entire app, minus feedback dots, draws from this.
 val Black = Color(0xFF000000)
@@ -21,4 +22,10 @@ object FeedbackColors {
     val Red = Color(0xFFD64545)
     val Yellow = Color(0xFFE0B547)
     val Green = Color(0xFF4CAF50)
+
+    fun forFeedback(feedback: Feedback): Color = when (feedback) {
+        Feedback.Red -> Red
+        Feedback.Yellow -> Yellow
+        Feedback.Green -> Green
+    }
 }

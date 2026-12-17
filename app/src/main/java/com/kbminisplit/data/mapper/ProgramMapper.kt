@@ -73,18 +73,3 @@ fun ProgramItemEntity.toDomain(namesBySlug: Map<String, String>): ProgramItem = 
     isPerSide = isPerSide,
     currentWeightKg = currentWeightKg,
 )
-
-fun ProgramItem.toEntity(groupId: Long): ProgramItemEntity = ProgramItemEntity(
-    id = id,
-    groupId = groupId,
-    exerciseSlug = exerciseSlug,
-    position = position,
-    sets = sets,
-    minReps = minReps,
-    maxReps = maxReps,
-    leadInSets = leadInSets,
-    weightStepKg = weightStepKg,
-    isAssisted = isAssisted,
-    isPerSide = isPerSide,
-    currentWeightKg = currentWeightKg,
-)

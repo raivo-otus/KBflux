@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -43,7 +42,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import android.view.HapticFeedbackConstants
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +56,7 @@ import com.kbminisplit.domain.model.SetStatus
 import com.kbminisplit.ui.theme.FeedbackColors
 import com.kbminisplit.ui.theme.LocalHapticLevel
 import com.kbminisplit.ui.util.formatKg
+import com.kbminisplit.ui.util.performAppHaptic
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.math.roundToInt
@@ -74,24 +73,18 @@ fun LogScreen(viewModel: LogViewModel = hiltViewModel()) {
     val selected by viewModel.selected.collectAsStateWithLifecycle()
     val justCommittedDate by viewModel.justCommittedDate.collectAsStateWithLifecycle()
 
-    Scaffold { padding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-        ) {
-            when (val s = state) {
-                LogUiState.Loading -> LoadingPlaceholder()
-                is LogUiState.Ready -> if (s.rows.isEmpty()) {
-                    EmptyState()
-                } else {
-                    WeekList(
-                        state = s,
-                        onCellTap = viewModel::onCellTap,
-                        justCommittedDate = justCommittedDate,
-                        onAnimationComplete = viewModel::clearJustCommitted,
-                    )
-                }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (val s = state) {
+            LogUiState.Loading -> LoadingPlaceholder()
+            is LogUiState.Ready -> if (s.rows.isEmpty()) {
+                EmptyState()
+            } else {
+                WeekList(
+                    state = s,
+                    onCellTap = viewModel::onCellTap,
+                    justCommittedDate = justCommittedDate,
+                    onAnimationComplete = viewModel::clearJustCommitted,
+                )
             }
         }
     }
@@ -161,7 +154,11 @@ private fun WeekList(
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        items(items = state.rows, key = LogRow::key) { row ->
+        items(
+            items = state.rows,
+            key = LogRow::key,
+            contentType = { it::class },
+        ) { row ->
             when (row) {
                 is LogRow.Week -> WeekRow(
                     row = row,
@@ -221,16 +218,30 @@ private fun DayCellView(
     shouldAnimate: Boolean,
     onAnimationComplete: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val isOutside = day.state is DayCellState.Outside
-    val view = LocalView.current
-    val hapticLevel = LocalHapticLevel.current
-    val density = LocalDensity.current
-    val offsetY = remember { Animatable(0f) }
+    if (day.state is DayCellState.Outside) {
+        Spacer(Modifier.size(CELL_SIZE))
+        return
+    }
 
-    LaunchedEffect(shouldAnimate) {
-        if (shouldAnimate) {
-            // Drop from above: 120dp fall
+    val colors = MaterialTheme.colorScheme
+    val borderWidth = if (day.isToday) 2.dp else 1.dp
+    val borderColor = if (day.isToday) colors.onSurface else colors.outline
+    val fillColor: Color = when (val s = day.state) {
+        is DayCellState.Logged -> FeedbackColors.forFeedback(s.feedback)
+        else -> Color.Transparent
+    }
+    val isTappable = day.state is DayCellState.Logged
+    val descriptor = day.contentDescription()
+
+    // Only allocate an Animatable and LaunchedEffect for the single cell currently
+    // playing the post-commit drop-in animation, keeping scroll allocations flat.
+    val dropModifier = if (shouldAnimate) {
+        val view = LocalView.current
+        val hapticLevel = LocalHapticLevel.current
+        val density = LocalDensity.current
+        val offsetY = remember { Animatable(0f) }
+
+        LaunchedEffect(Unit) {
             val startOffset = with(density) { -120.dp.toPx() }
             offsetY.snapTo(startOffset)
             offsetY.animateTo(
@@ -240,38 +251,19 @@ private fun DayCellView(
                     easing = EaseOutBack,
                 ),
             )
-            val constant = when (hapticLevel) {
-                0 -> HapticFeedbackConstants.CLOCK_TICK
-                1 -> HapticFeedbackConstants.VIRTUAL_KEY
-                else -> HapticFeedbackConstants.LONG_PRESS
-            }
-            view.performHapticFeedback(constant)
+            view.performAppHaptic(hapticLevel)
             onAnimationComplete()
         }
+        Modifier.offset { IntOffset(0, offsetY.value.roundToInt()) }
+    } else {
+        Modifier
     }
-
-    val borderWidth = if (day.isToday && !isOutside) 2.dp else 1.dp
-    val borderColor = if (day.isToday && !isOutside) colors.onSurface else colors.outline
-    val fillColor: Color = when (val s = day.state) {
-        is DayCellState.Logged -> when (s.feedback) {
-            Feedback.Red -> FeedbackColors.Red
-            Feedback.Yellow -> FeedbackColors.Yellow
-            Feedback.Green -> FeedbackColors.Green
-        }
-        else -> Color.Transparent
-    }
-    val isTappable = day.state is DayCellState.Logged
-    val descriptor = day.contentDescription()
 
     val cellModifier = Modifier
         .size(CELL_SIZE)
-        .offset { IntOffset(0, offsetY.value.roundToInt()) }
-        .then(
-            if (isOutside) Modifier
-            else Modifier
-                .background(fillColor, shape = CELL_SHAPE)
-                .border(width = borderWidth, color = borderColor, shape = CELL_SHAPE),
-        )
+        .then(dropModifier)
+        .background(fillColor, shape = CELL_SHAPE)
+        .border(width = borderWidth, color = borderColor, shape = CELL_SHAPE)
         .then(if (isTappable) Modifier.clickable { onTap(day.date) } else Modifier)
         .semantics { contentDescription = descriptor }
 
@@ -365,15 +357,10 @@ private fun SetStatusRow(statuses: List<SetStatus>) {
 
 @Composable
 private fun FeedbackPip(feedback: Feedback) {
-    val color = when (feedback) {
-        Feedback.Red -> FeedbackColors.Red
-        Feedback.Yellow -> FeedbackColors.Yellow
-        Feedback.Green -> FeedbackColors.Green
-    }
     Box(
         modifier = Modifier
             .size(20.dp)
             .clip(CircleShape)
-            .background(color),
+            .background(FeedbackColors.forFeedback(feedback)),
     )
 }

@@ -21,9 +21,6 @@ interface SettingsDao {
     suspend fun upsert(settings: UserSettingsEntity)
 
     @Query("SELECT * FROM starting_weight")
-    fun observeStartingWeights(): Flow<List<StartingWeightEntity>>
-
-    @Query("SELECT * FROM starting_weight")
     suspend fun getStartingWeights(): List<StartingWeightEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

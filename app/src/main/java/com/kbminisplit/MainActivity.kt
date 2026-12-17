@@ -23,12 +23,11 @@ class MainActivity : ComponentActivity() {
             val rootViewModel: RootViewModel = hiltViewModel()
             val darkModeOverride by rootViewModel.isDarkMode.collectAsStateWithLifecycle(initialValue = null)
             val hapticLevel by rootViewModel.hapticLevel.collectAsStateWithLifecycle(initialValue = 1)
+            val isDark = darkModeOverride ?: true
 
-            KBMiniSplitTheme(
-                darkTheme = darkModeOverride ?: true
-            ) {
+            KBMiniSplitTheme(darkTheme = isDark) {
                 CompositionLocalProvider(LocalHapticLevel provides hapticLevel) {
-                    RootApp(viewModel = rootViewModel)
+                    RootApp(isDark = isDark, viewModel = rootViewModel)
                 }
             }
         }

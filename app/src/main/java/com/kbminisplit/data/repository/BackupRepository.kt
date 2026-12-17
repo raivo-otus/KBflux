@@ -3,6 +3,7 @@ package com.kbminisplit.data.repository
 import androidx.room.withTransaction
 import com.kbminisplit.data.db.AppDatabase
 import com.kbminisplit.data.db.ExerciseDao
+import com.kbminisplit.data.db.InProgressDao
 import com.kbminisplit.data.db.ProgramDao
 import com.kbminisplit.data.db.SessionDao
 import com.kbminisplit.data.db.SettingsDao
@@ -16,13 +17,13 @@ class BackupRepository @Inject constructor(
     private val database: AppDatabase,
     private val sessionDao: SessionDao,
     private val settingsDao: SettingsDao,
+    private val inProgressDao: InProgressDao,
     private val exerciseDao: ExerciseDao,
     private val programDao: ProgramDao,
 ) {
-    private val inProgressDao = database.inProgressDao()
 
-    suspend fun getBackupData(): BackupData {
-        return BackupData(
+    suspend fun getBackupData(): BackupData = database.withTransaction {
+        BackupData(
             version = BACKUP_VERSION,
             sessions = sessionDao.getAll(),
             setEntries = sessionDao.getAllSets(),
@@ -60,9 +61,9 @@ class BackupRepository @Inject constructor(
             data.userSettings?.let { settingsDao.upsert(it) }
             settingsDao.upsertStartingWeights(data.startingWeights)
 
-            data.programDays.forEach { programDao.insertDay(it) }
-            data.programGroups.forEach { programDao.insertGroup(it) }
-            data.programItems.forEach { programDao.insertItem(it) }
+            if (data.programDays.isNotEmpty()) programDao.insertDays(data.programDays)
+            if (data.programGroups.isNotEmpty()) programDao.insertGroups(data.programGroups)
+            if (data.programItems.isNotEmpty()) programDao.insertItems(data.programItems)
 
             data.inProgressSession?.let { inProgressDao.upsertSession(it) }
             inProgressDao.upsertSets(data.inProgressSets)

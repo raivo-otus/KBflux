@@ -1,6 +1,6 @@
 package com.kbminisplit.ui.log
 
-import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionRecord
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -28,7 +28,7 @@ data class LogContent(
  * of outlined future cells.
  */
 fun buildLogRows(
-    sessions: List<Session>,
+    sessions: List<SessionRecord>,
     today: LocalDate,
     futureBufferDays: Int = DEFAULT_FUTURE_BUFFER_DAYS,
 ): LogContent {
@@ -90,14 +90,20 @@ private fun buildDayCell(
     date: LocalDate,
     currentMonth: YearMonth,
     today: LocalDate,
-    sessionsByDate: Map<LocalDate, Session>,
+    sessionsByDate: Map<LocalDate, SessionRecord>,
 ): DayCell {
     val isToday = date == today
     val state = when {
-        YearMonth.from(date) != currentMonth -> DayCellState.Outside
-        sessionsByDate.containsKey(date) -> DayCellState.Logged(sessionsByDate.getValue(date).feedback)
-        date.isAfter(today) -> DayCellState.Future
-        else -> DayCellState.PastEmpty
+        date.year != currentMonth.year || date.monthValue != currentMonth.monthValue ->
+            DayCellState.Outside
+        else -> {
+            val session = sessionsByDate[date]
+            when {
+                session != null -> DayCellState.Logged(session.feedback)
+                date.isAfter(today) -> DayCellState.Future
+                else -> DayCellState.PastEmpty
+            }
+        }
     }
     return DayCell(date = date, state = state, isToday = isToday)
 }

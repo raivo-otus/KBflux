@@ -59,9 +59,6 @@ data class MovementRow(
 ) {
     val isResolved: Boolean
         get() = (leadIn + working).all { it.status != SetStatus.Pending }
-
-    val isWorkComplete: Boolean
-        get() = working.isNotEmpty() && working.all { it.status == SetStatus.Completed }
 }
 
 /** A block of today's session, rendered according to how its group is programmed. */

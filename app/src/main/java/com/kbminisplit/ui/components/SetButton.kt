@@ -25,18 +25,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
-import android.view.HapticFeedbackConstants
 import android.view.ViewConfiguration
-import kotlinx.coroutines.delay
-import com.kbminisplit.ui.theme.LocalHapticLevel
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.kbminisplit.domain.model.SetStatus
+import com.kbminisplit.ui.theme.LocalHapticLevel
+import com.kbminisplit.ui.util.performAppHaptic
+import kotlinx.coroutines.delay
 
 /**
  * The one button that does almost everything on the Tracker. Three visual states
@@ -71,7 +69,7 @@ fun SetButton(
     centerText: String? = null,
 ) {
     val view = LocalView.current
-    val hapticLevel = LocalHapticLevel.current
+    val hapticLevel by rememberUpdatedState(LocalHapticLevel.current)
     val currentStatus by rememberUpdatedState(status)
     val currentOnComplete by rememberUpdatedState(onComplete)
     val currentOnFail by rememberUpdatedState(onFail)
@@ -107,15 +105,6 @@ fun SetButton(
     }
     val border = if (optimisticStatus == SetStatus.Pending) colors.outline else colors.onSurface
 
-    fun performHaptic() {
-        val constant = when (hapticLevel) {
-            0 -> HapticFeedbackConstants.CLOCK_TICK
-            1 -> HapticFeedbackConstants.VIRTUAL_KEY
-            else -> HapticFeedbackConstants.LONG_PRESS
-        }
-        view.performHapticFeedback(constant)
-    }
-
     Surface(
         modifier = modifier
             .size(48.dp)
@@ -129,20 +118,21 @@ fun SetButton(
                     val now = System.currentTimeMillis()
                     if (now - lastClickTime < ViewConfiguration.getDoubleTapTimeout()) {
                         optimisticStatus = SetStatus.Failed
-                        performHaptic()
+                        view.performAppHaptic(hapticLevel)
                         currentOnFail()
                         lastClickTime = 0L
                     } else {
                         optimisticStatus = SetStatus.Completed
-                        performHaptic()
+                        view.performAppHaptic(hapticLevel)
                         // currentOnComplete() is now handled by LaunchedEffect to allow cancellation by double-tap
                         lastClickTime = now
                     }
                 },
                 onLongClick = {
-                    if (currentStatus != SetStatus.Pending) {
+                    lastClickTime = 0L
+                    if (optimisticStatus != SetStatus.Pending || currentStatus != SetStatus.Pending) {
                         optimisticStatus = SetStatus.Pending
-                        performHaptic()
+                        view.performAppHaptic(hapticLevel)
                         currentOnRevert()
                     }
                 },

@@ -28,11 +28,7 @@ fun FeedbackDot(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val color: Color = when (feedback) {
-        Feedback.Red -> FeedbackColors.Red
-        Feedback.Yellow -> FeedbackColors.Yellow
-        Feedback.Green -> FeedbackColors.Green
-    }
+    val color: Color = FeedbackColors.forFeedback(feedback)
     Box(
         modifier = modifier
             .size(72.dp)

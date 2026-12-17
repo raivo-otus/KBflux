@@ -16,6 +16,7 @@ import com.kbminisplit.domain.model.ProgramDay
 import com.kbminisplit.domain.model.ProgramGroup
 import com.kbminisplit.domain.model.ProgramItem
 import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionSummary
 import com.kbminisplit.domain.model.SetStatus
 import com.kbminisplit.domain.progression.ResolvedDay
 import com.kbminisplit.domain.progression.RestWeekState
@@ -88,7 +89,7 @@ class TrackerViewModel @Inject constructor(
     // Serializes revealing deferred groups so racing final taps wait instead of skipping.
     private val revealMutex = Mutex()
 
-    private val historyFlow = sessionRepository.observeAll()
+    private val historyFlow: StateFlow<List<SessionSummary>> = sessionRepository.observeSummaries()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val programFlow = programRepository.observeProgram()
@@ -250,10 +251,9 @@ class TrackerViewModel @Inject constructor(
         viewModelScope.launch {
             val program = programRepository.getProgram()
             val day = program.dayByKey(dayKey) ?: return@launch
-            val history = sessionRepository.getAll()
+            val history = sessionRepository.getSummaries()
             val resolved = resolveDay(day, dayCycleCount(history, day.key))
 
-            inProgressRepository.clear()
             inProgressRepository.start(
                 date = LocalDate.now(clock),
                 dayKey = day.key,
@@ -334,7 +334,7 @@ class TrackerViewModel @Inject constructor(
             inProgressRepository.clear()
             return
         }
-        val history = sessionRepository.getAll()
+        val history = sessionRepository.getSummaries()
         val today = LocalDate.now(clock)
         val day = nextDay(history, program) ?: return
         val resolved = resolveDay(day, dayCycleCount(history, day.key))
@@ -355,8 +355,9 @@ class TrackerViewModel @Inject constructor(
 
     /**
      * A stored session survives only while it still matches today's plan. A new
-     * date, a different day, or a program edit that changed which slots today
-     * needs all mean the buttons on screen no longer describe the workout.
+     * date, a different day, or a program edit that added, removed, or resized
+     * slots in any currently revealed group all mean the buttons on screen no
+     * longer describe the workout.
      */
     private fun needsFreshSession(
         existing: InProgressSnapshot?,
@@ -366,9 +367,18 @@ class TrackerViewModel @Inject constructor(
         if (existing == null) return true
         if (existing.date != today) return true
         if (existing.dayKey != resolved.key) return true
-        val expected = buildSets(resolved, includeDeferred = false).map { it.slotKey }.toSet()
+        val expectedInitial = buildSets(resolved, includeDeferred = false).map { it.slotKey }.toSet()
+        val allPlanned = buildSets(resolved, includeDeferred = true)
+        val expectedAll = allPlanned.map { it.slotKey }.toSet()
         val present = existing.sets.map { it.slotKey }.toSet()
-        return !present.containsAll(expected)
+        if (!present.containsAll(expectedInitial)) return true
+        if (!expectedAll.containsAll(present)) return true
+        val presentGroupIds = existing.sets.map { it.programGroupId }.toSet()
+        val expectedForPresentGroups = allPlanned
+            .filter { it.programGroupId in presentGroupIds }
+            .map { it.slotKey }
+            .toSet()
+        return present != expectedForPresentGroups
     }
 
     /**
@@ -486,7 +496,7 @@ class TrackerViewModel @Inject constructor(
 
     private suspend fun resolveToday(dayKey: String): ResolvedDay? {
         val day = programRepository.getProgram().dayByKey(dayKey) ?: return null
-        return resolveDay(day, dayCycleCount(sessionRepository.getAll(), dayKey))
+        return resolveDay(day, dayCycleCount(sessionRepository.getSummaries(), dayKey))
     }
 
     private fun sessionWeightFor(programItemId: Long): Double? =
@@ -503,7 +513,7 @@ class TrackerViewModel @Inject constructor(
 
     private fun buildReady(
         snapshot: InProgressSnapshot,
-        history: List<Session>,
+        history: List<SessionSummary>,
         program: Program,
         bodyweight: BodyweightState,
         restWeek: RestWeekState,

@@ -6,6 +6,7 @@ import com.kbminisplit.data.entity.SetEntryEntity
 import com.kbminisplit.data.util.toEnumOrDefault
 import com.kbminisplit.domain.model.Feedback
 import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionSummary
 import com.kbminisplit.domain.model.SetEntry
 import com.kbminisplit.domain.model.SetStatus
 import java.time.LocalDate
@@ -31,6 +32,12 @@ fun SetEntry.toEntity(sessionId: Long): SetEntryEntity = SetEntryEntity(
     weightKg = weightKg,
     status = status.name,
     position = position,
+)
+
+fun SessionEntity.toSummary(): SessionSummary = SessionSummary(
+    date = LocalDate.parse(date),
+    dayKey = dayKey,
+    feedback = feedback.toEnumOrDefault(Feedback.Green),
 )
 
 fun SessionEntity.toDomain(sets: List<SetEntryEntity>): Session = Session(

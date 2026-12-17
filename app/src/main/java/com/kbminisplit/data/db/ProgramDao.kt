@@ -43,6 +43,15 @@ abstract class ProgramDao {
     @Query("SELECT COUNT(*) FROM program_day")
     abstract suspend fun dayCount(): Int
 
+    @Query("SELECT * FROM program_day WHERE id = :id")
+    abstract suspend fun getDay(id: Long): ProgramDayEntity?
+
+    @Query("SELECT * FROM program_group WHERE dayId = :dayId ORDER BY position ASC")
+    abstract suspend fun getGroupsForDay(dayId: Long): List<ProgramGroupEntity>
+
+    @Query("SELECT * FROM program_item WHERE groupId = :groupId ORDER BY position ASC")
+    abstract suspend fun getItemsForGroup(groupId: Long): List<ProgramItemEntity>
+
     @Query("SELECT * FROM program_item WHERE id = :id")
     abstract suspend fun getItem(id: Long): ProgramItemEntity?
 
@@ -53,10 +62,19 @@ abstract class ProgramDao {
     abstract suspend fun insertDay(day: ProgramDayEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertDays(days: List<ProgramDayEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertGroup(group: ProgramGroupEntity): Long
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertGroups(groups: List<ProgramGroupEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertItem(item: ProgramItemEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    abstract suspend fun insertItems(items: List<ProgramItemEntity>)
 
     @Update
     abstract suspend fun updateDay(day: ProgramDayEntity)
@@ -118,6 +136,26 @@ abstract class ProgramDao {
     @Transaction
     open suspend fun applyItemOrder(orderedIds: List<Long>) {
         orderedIds.forEachIndexed { index, id -> setItemPosition(id, index) }
+    }
+
+    @Transaction
+    open suspend fun deleteDayAndReorder(dayId: Long) {
+        deleteDay(dayId)
+        applyDayOrder(getDays().map { it.id })
+    }
+
+    @Transaction
+    open suspend fun deleteGroupAndReorder(groupId: Long) {
+        val group = getGroup(groupId) ?: return
+        deleteGroup(groupId)
+        applyGroupOrder(getGroupsForDay(group.dayId).map { it.id })
+    }
+
+    @Transaction
+    open suspend fun deleteItemAndReorder(itemId: Long) {
+        val item = getItem(itemId) ?: return
+        deleteItem(itemId)
+        applyItemOrder(getItemsForGroup(item.groupId).map { it.id })
     }
 
     /** Applies a whole set of new working weights atomically (the rest-week deload). */

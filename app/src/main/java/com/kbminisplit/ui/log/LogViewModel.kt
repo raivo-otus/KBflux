@@ -6,22 +6,25 @@ import com.kbminisplit.data.repository.ProgramRepository
 import com.kbminisplit.data.repository.SessionRepository
 import com.kbminisplit.domain.model.Program
 import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionSummary
 import com.kbminisplit.domain.model.SetEntry
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.LocalDate
 import javax.inject.Inject
 
 /**
- * Drives the Log tab. Reads committed history from [SessionRepository] and folds
- * it into a calendar grid via [buildLogRows]. Cell taps open a read-only
- * [SessionDetail] sheet.
+ * Drives the Log tab. Reads lightweight session summaries from [SessionRepository]
+ * to build the calendar grid via [buildLogRows], and loads full set entries on
+ * demand when a logged cell is tapped.
  *
  * The detail sheet replays a session exactly as it was performed — its own stored
  * order, weights and rep ranges — rather than describing it in terms of today's
@@ -29,13 +32,13 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class LogViewModel @Inject constructor(
-    sessionRepository: SessionRepository,
+    private val sessionRepository: SessionRepository,
     programRepository: ProgramRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
-    private val history: StateFlow<List<Session>> =
-        sessionRepository.observeAll()
+    private val history: StateFlow<List<SessionSummary>> =
+        sessionRepository.observeSummaries()
             .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val program: StateFlow<Program> = programRepository.observeProgram()
@@ -66,15 +69,21 @@ class LogViewModel @Inject constructor(
     private val _selected = MutableStateFlow<SessionDetail?>(null)
     val selected: StateFlow<SessionDetail?> = _selected.asStateFlow()
 
+    private var detailLoadJob: Job? = null
+
     fun onCellTap(date: LocalDate) {
-        val session = history.value.firstOrNull { it.date == date } ?: return
-        _selected.value = session.toDetail(
-            dayLabel = program.value.dayByKey(session.dayKey)?.name ?: session.dayKey,
-            names = exerciseNames.value,
-        )
+        detailLoadJob?.cancel()
+        detailLoadJob = viewModelScope.launch {
+            val session = sessionRepository.getByDate(date) ?: return@launch
+            _selected.value = session.toDetail(
+                dayLabel = program.value.dayByKey(session.dayKey)?.name ?: session.dayKey,
+                names = exerciseNames.value,
+            )
+        }
     }
 
     fun onDismissDetail() {
+        detailLoadJob?.cancel()
         _selected.value = null
     }
 }

@@ -3,7 +3,7 @@ package com.kbminisplit.domain.progression
 import com.kbminisplit.domain.model.ProgramDay
 import com.kbminisplit.domain.model.ProgramGroup
 import com.kbminisplit.domain.model.ProgramItem
-import com.kbminisplit.domain.model.Session
+import com.kbminisplit.domain.model.SessionRecord
 
 /** A day's groups with their movements already put in today's order. */
 data class ResolvedDay(
@@ -33,7 +33,7 @@ fun resolveDay(day: ProgramDay, cycleCount: Int): ResolvedDay = ResolvedDay(
  * How many times a day has already been trained. Drives the rotation offset, so
  * the order advances once per appearance of that day rather than once per session.
  */
-fun dayCycleCount(history: List<Session>, dayKey: String): Int =
+fun dayCycleCount(history: List<SessionRecord>, dayKey: String): Int =
     history.count { it.dayKey == dayKey }
 
 /**

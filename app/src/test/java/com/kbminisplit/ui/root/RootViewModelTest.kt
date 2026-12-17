@@ -162,10 +162,29 @@ class RootViewModelTest {
             every { contentResolver.openOutputStream(uri) } returns outputStream
 
             val vm = newViewModel()
-            vm.exportData(contentResolver, uri)
-            advanceUntilIdle()
+            vm.uiEvents.test {
+                vm.exportData(contentResolver, uri)
+                assertThat(awaitItem()).isEqualTo(RootUiEvent.Message("Data exported successfully"))
+            }
 
             assertThat(outputStream.toByteArray()).isNotEmpty()
+        }
+    }
+
+    @Test
+    fun `exportData notifies error on failure`() {
+        runTest(testDispatcher) {
+            val contentResolver: ContentResolver = mockk()
+            val uri: Uri = mockk()
+
+            coEvery { backupRepository.getBackupData() } throws RuntimeException("Disk full")
+
+            val vm = newViewModel()
+            vm.uiEvents.test {
+                vm.exportData(contentResolver, uri)
+                val event = awaitItem() as RootUiEvent.Message
+                assertThat(event.text).contains("Export failed")
+            }
         }
     }
 

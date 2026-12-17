@@ -17,11 +17,14 @@ import com.kbminisplit.ui.main.MainShell
  * change. Every later launch opens on the Tracker.
  */
 @Composable
-fun RootApp(viewModel: RootViewModel = hiltViewModel()) {
+fun RootApp(
+    isDark: Boolean = true,
+    viewModel: RootViewModel = hiltViewModel(),
+) {
     val isFirstLaunch by viewModel.isFirstLaunch.collectAsStateWithLifecycle(initialValue = null)
     when (val first = isFirstLaunch) {
         null -> LoadingScaffold()
-        else -> MainShell(startOnProgram = first, rootViewModel = viewModel)
+        else -> MainShell(startOnProgram = first, isDark = isDark, rootViewModel = viewModel)
     }
 }
 

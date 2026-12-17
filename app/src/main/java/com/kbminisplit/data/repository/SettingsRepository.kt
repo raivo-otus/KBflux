@@ -4,6 +4,7 @@ import com.kbminisplit.data.db.SettingsDao
 import com.kbminisplit.data.entity.UserSettingsEntity
 import com.kbminisplit.domain.progression.RestWeekState
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import javax.inject.Inject
@@ -23,7 +24,7 @@ class SettingsRepository @Inject constructor(
      * wizard any more — this only decides which tab the app opens on.
      */
     fun observeIsFirstLaunch(): Flow<Boolean> =
-        settingsDao.observe().map { it?.onboardedAt == null }
+        settingsDao.observe().map { it?.onboardedAt == null }.distinctUntilChanged()
 
     suspend fun markProgramSeen() {
         val existing = current()
@@ -32,22 +33,26 @@ class SettingsRepository @Inject constructor(
     }
 
     fun observeIsDarkMode(): Flow<Boolean?> =
-        settingsDao.observe().map { it?.isDarkMode }
+        settingsDao.observe().map { it?.isDarkMode }.distinctUntilChanged()
 
     fun observeHapticLevel(): Flow<Int> =
-        settingsDao.observe().map { it?.hapticLevel ?: 1 }
+        settingsDao.observe().map { it?.hapticLevel ?: 1 }.distinctUntilChanged()
 
     /** Latest weekly bodyweight check-in (value + timestamp), null until first entry. */
     fun observeBodyweight(): Flow<BodyweightState> =
-        settingsDao.observe().map { BodyweightState(it?.bodyweightKg, it?.bodyweightLoggedAt) }
+        settingsDao.observe()
+            .map { BodyweightState(it?.bodyweightKg, it?.bodyweightLoggedAt) }
+            .distinctUntilChanged()
 
     fun observeRestWeek(): Flow<RestWeekState> =
-        settingsDao.observe().map {
-            RestWeekState(
-                anchorSessions = it?.restWeekAnchorSessions ?: 0,
-                snoozedAtSessions = it?.restWeekSnoozedAtSessions,
-            )
-        }
+        settingsDao.observe()
+            .map {
+                RestWeekState(
+                    anchorSessions = it?.restWeekAnchorSessions ?: 0,
+                    snoozedAtSessions = it?.restWeekSnoozedAtSessions,
+                )
+            }
+            .distinctUntilChanged()
 
     /** Records a rest week taken at [historySize] sessions and clears any snooze. */
     suspend fun takeRestWeek(historySize: Int) {

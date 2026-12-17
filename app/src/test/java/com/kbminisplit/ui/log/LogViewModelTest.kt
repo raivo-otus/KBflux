@@ -11,11 +11,13 @@ import com.kbminisplit.domain.model.SetStatus
 import com.kbminisplit.domain.progression.day
 import com.kbminisplit.domain.progression.program
 import com.kbminisplit.domain.progression.workingSets
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -50,7 +52,11 @@ class LogViewModelTest {
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
         sessionRepository = mockk(relaxed = true) {
-            every { observeAll() } returns historyFlow
+            every { observeSummaries() } returns historyFlow.map { list -> list.map { it.toSummary() } }
+            coEvery { getByDate(any()) } answers {
+                val date: LocalDate = firstArg()
+                historyFlow.value.firstOrNull { it.date == date }
+            }
         }
         programRepository = mockk(relaxed = true) {
             every { observeProgram() } returns programFlow
